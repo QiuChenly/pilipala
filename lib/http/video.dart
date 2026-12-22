@@ -7,6 +7,7 @@ import '../models/model_hot_video_item.dart';
 import '../models/model_rec_video_item.dart';
 import '../models/user/fav_folder.dart';
 import '../models/video/ai.dart';
+import '../models/video/play/quality.dart';
 import '../models/video/play/url.dart';
 import '../models/video/subTitile/result.dart';
 import '../models/video_detail_res.dart';
@@ -168,10 +169,23 @@ class VideoHttp {
     try {
       var res = await Request().get(Api.videoUrl, data: params);
       if (res.data['code'] == 0) {
-        return {
-          'status': true,
-          'data': PlayUrlModel.fromJson(res.data['data'])
-        };
+        final PlayUrlModel model = PlayUrlModel.fromJson(res.data['data']);
+        // API19 移植：未登录走 try_look 时，wbi 版 playurl 的 dash.video 只下发到
+        // 480P（accept_quality 虽列出 1080P），而普通 /x/player/playurl 可正常下发
+        // 720P/1080P。这里在 wbi 版没有 720P 及以上可播流时，回退普通接口再取一次。
+        if (data['try_look'] != null && !hasPlayableHighQuality(model)) {
+          final Map<String, dynamic> plainData =
+              Map<String, dynamic>.from(data);
+          var plainRes = await Request().get(Api.videoUrlPlain, data: plainData);
+          if (plainRes.data['code'] == 0) {
+            final PlayUrlModel plainModel =
+                PlayUrlModel.fromJson(plainRes.data['data']);
+            if (hasPlayableHighQuality(plainModel)) {
+              return {'status': true, 'data': plainModel};
+            }
+          }
+        }
+        return {'status': true, 'data': model};
       } else {
         return {
           'status': false,
@@ -183,6 +197,19 @@ class VideoHttp {
     } catch (err) {
       return {'status': false, 'data': [], 'msg': err};
     }
+  }
+
+  // API19 移植：判断播放地址模型里是否含可播的 720P（qn=64）及以上 DASH 流，
+  // 用于决定是否需要从未登录 try_look 的 wbi 接口回退到普通 playurl 接口。
+  static bool hasPlayableHighQuality(PlayUrlModel model) {
+    final List<VideoItem>? videos = model.dash?.video;
+    if (videos == null || videos.isEmpty) {
+      return false;
+    }
+    return videos.any((e) {
+      final int? code = e.quality?.code;
+      return code != null && code >= 64;
+    });
   }
 
   // 视频信息 标题、简介

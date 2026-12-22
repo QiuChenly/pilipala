@@ -12,6 +12,11 @@ class Api {
   // 视频流
   // https://github.com/SocialSisterYi/bilibili-API-collect/blob/master/docs/video/videostream_url.md
   static const String videoUrl = '/x/player/wbi/playurl';
+  // API19 移植：未登录免登录试看（try_look=1）场景下，服务端对 wbi 版本
+  // /x/player/wbi/playurl 只返回最高 480P 的 DASH 流（accept_quality 报 1080P
+  // 但 dash.video 仅含 32/16），而普通 /x/player/playurl 能正常返回 720P/1080P；
+  // 因此 App 先走 wbi 版本，拿不到 720P 以上时回退普通接口。
+  static const String videoUrlPlain = '/x/player/playurl';
 
   // 视频详情
   // 竖屏 https://api.bilibili.com/x/web-interface/view?aid=527403921

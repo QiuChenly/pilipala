@@ -13,8 +13,10 @@
  *     wcstof, wcstoll, wcstoull
  *
  *   上游预编译 .so 无法重新链接（也不允许改上游产物），因此本库作为“垫片”
- *   在 API19 上先行 System.loadLibrary 加载：Android 4.4 的 bionic 链接器是
- *   扁平全局命名空间，后续 dlopen 的 libmpv.so 等可以直接解析到这里导出的符号。
+ *   随 APK 打包，并在构建时由 tools/patch_native_libs_api19.sh 给 libmpv.so 等
+ *   补上 DT_NEEDED=libapi19shim.so，让 API19 链接器在解析依赖时能找到这里导出的符号。
+ *   注意：Android 4.4 的 bionic 链接器并没有跨库全局命名空间，仅先 System.loadLibrary
+ *   加载垫片并不能让 dlopen 的 libmpv.so 解析到这些符号，必须注入 DT_NEEDED。
  *
  * 约束：
  *   本库只能调用 API19 设备 libc/libm/libdl 中真实存在的符号；构建后须用

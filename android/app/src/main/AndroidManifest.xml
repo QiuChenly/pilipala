@@ -1,5 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     package="com.guozhigq.pilipala">
+    <!-- API19 移植：gt3_flutter_plugin（极验验证码，B 站登录用）与 camera_android 等插件声明
+         minSdk 21，这里用 tools:overrideLibrary 强制允许合并到 minSdk 19；这些插件只在
+         用户触发对应功能时才会加载，基础浏览/播放不依赖它们 -->
+    <uses-sdk tools:overrideLibrary="com.geetest.gt3captcha.gt3_flutter_plugin,io.github.ponnamkarthik.toast.fluttertoast,io.flutter.plugins.camera,in.jvapps.disable_battery_optimization,com.geetest.sdk" />
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -37,7 +42,7 @@
 
     <application
         android:label="PiliPala"
-        android:name="${applicationName}"
+        android:name="com.guozhigq.pilipala.PiliPalaApplication"
         android:icon="@mipmap/ic_launcher"
         xmlns:tools="http://schemas.android.com/tools"
         android:enableOnBackInvokedCallback="true"

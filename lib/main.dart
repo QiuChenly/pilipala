@@ -29,7 +29,16 @@ import './services/loggeer.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  MediaKit.ensureInitialized();
+  // API19 移植：Android 4.4.4 的 bionic 缺少 media_kit 预编译 libmpv.so 依赖的符号
+  // （如 sigfillset / ppoll / mmap64 / wcstoll 等，均为 API21+ 新增），且 4.4 链接器
+  // 不支持跨库全局符号查找（见 android/app/src/main/cpp/api19_shim 下的垫片说明），
+  // libmpv.so 在 4.4 上无法 dlopen。这里捕获初始化异常，保证应用能正常进入主界面
+  // （浏览、搜索等不依赖播放器的功能可用）；视频播放功能在 API19 上暂不可用。
+  try {
+    MediaKit.ensureInitialized();
+  } catch (e) {
+    debugPrint('API19: MediaKit.ensureInitialized failed: $e');
+  }
   await SystemChrome.setPreferredOrientations(
       [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
   await GStrorage.init();

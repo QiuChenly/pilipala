@@ -22,6 +22,49 @@ rootProject.buildDir = '../build'
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
 }
+// API19 移植：部分插件（flutter_mailer 2.1.2 / system_proxy 0.1.0）声明 compileSdkVersion 28，
+// 本机 SDK 仅装到 android-34 及以上且 /Volumes/data 空间不足无法补装 android-28；
+// 在根工程统一把低于 34 的插件 compileSdkVersion 抬到 34（只改本应用构建配置，不修改 pub 缓存）
+subprojects { proj ->
+    proj.afterEvaluate {
+        if (proj.plugins.hasPlugin('com.android.library') || proj.plugins.hasPlugin('com.android.application')) {
+            def currentCompileSdk = proj.android.hasProperty('compileSdkVersion') ? proj.android.compileSdkVersion : null
+            if (currentCompileSdk != null) {
+                def sdkInt = 34
+                try {
+                    // AGP 7.x 返回形如 "android-28" 的字符串，也可能直接是数字
+                    if (currentCompileSdk instanceof String && currentCompileSdk.startsWith('android-')) {
+                        sdkInt = Integer.parseInt(currentCompileSdk.substring('android-'.length()))
+                    } else if (currentCompileSdk instanceof Number) {
+                        sdkInt = currentCompileSdk.intValue()
+                    }
+                } catch (ignored) {
+                    sdkInt = 34
+                }
+                if (sdkInt < 34) {
+                    proj.android.compileSdkVersion 34
+                }
+            }
+            // API19 移植：本机没有 JDK 17（AGP 7.2 只能跑在 JDK 11 上），
+            // 但 connectivity_plus 6.0.3 / device_info_plus 10.1.2 / package_info_plus 等插件
+            // 声明 sourceCompatibility 17 或 kotlin jvmTarget 17，JDK 11 编译会报「无效的源发行版：17」。
+            // 这些插件只用到了基础语法，统一降为 Java 11 编译（只改本应用构建配置，不修改 pub 缓存）。
+            def co = proj.android.compileOptions
+            if (co.sourceCompatibility != null && co.sourceCompatibility.toString().contains('17')) {
+                co.sourceCompatibility = JavaVersion.VERSION_11
+            }
+            if (co.targetCompatibility != null && co.targetCompatibility.toString().contains('17')) {
+                co.targetCompatibility = JavaVersion.VERSION_11
+            }
+            if (proj.plugins.hasPlugin('kotlin-android') || proj.plugins.hasPlugin('org.jetbrains.kotlin.android')) {
+                def jvm = proj.android.kotlinOptions.jvmTarget
+                if (jvm != null && jvm.toString() == '17') {
+                    proj.android.kotlinOptions.jvmTarget = '11'
+                }
+            }
+        }
+    }
+}
 subprojects {
     project.evaluationDependsOn(':app')
 }

@@ -38,7 +38,9 @@ def _keyPassword = System.getenv("KEY_PASSWORD") ?: keystoreProperties["keyPassw
 
 android {
     compileSdkVersion flutter.compileSdkVersion
-    ndkVersion flutter.ndkVersion
+    // API19 移植：本机 SDK 未装 Flutter 默认的 23.1.7779620（且 /Volumes/data 空间不足），
+    // 使用已安装的 27.0.12077973；本工程与插件均无 NDK 原生代码编译，仅影响打包校验
+    ndkVersion "27.0.12077973"
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
@@ -61,7 +63,8 @@ android {
         targetSdkVersion flutter.targetSdkVersion
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
-        minSdkVersion 21
+        // API19 移植：上游 minSdk 21，降到 19（Android 4.4.4 / Dalvik），Flutter 3.19.6 是官方最后支持 API19 的稳定版
+        minSdkVersion 19
         multiDexEnabled true
     }
 
@@ -93,6 +96,8 @@ flutter {
 
 dependencies {
     implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_version"
+    // API19 移植：Android 4.4 不自动加载 classes2/classes3.dex，需要 multidex 库做 dex 挂载
+    implementation "androidx.multidex:multidex:2.0.1"
 }
 
 ext.abiCodes = ["x86_64": 1, "armeabi-v7a": 2, "arm64-v8a": 3]

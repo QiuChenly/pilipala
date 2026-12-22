@@ -24,7 +24,8 @@ class ReplyContent {
   Map? topicsMeta;
 
   ReplyContent.fromJson(Map<String, dynamic> json) {
-    message = json['message']
+    // API19 移植：message 可能为 null，空值兜底避免 replaceAll 空指针
+    message = (json['message'] ?? '')
         .replaceAll('&gt;', '>')
         .replaceAll('&#34;', '"')
         .replaceAll('&#39;', "'");

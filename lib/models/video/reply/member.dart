@@ -27,9 +27,11 @@ class ReplyMember {
     uname = json['uname'];
     sign = json['sign'];
     avatar = json['avatar'];
-    level = json['level_info']['current_level'];
-    pendant = Pendant.fromJson(json['pendant']);
-    officialVerify = json['officia_verify'];
+    // API19 移植：level_info / pendant 可能为 null，空值兜底避免解析崩
+    level = json['level_info'] != null ? json['level_info']['current_level'] : 0;
+    pendant = json['pendant'] != null ? Pendant.fromJson(json['pendant']) : null;
+    // API19 移植：原代码拼写为 officia_verify，接口字段实为 official_verify
+    officialVerify = json['official_verify'];
     vip = json['vip'];
     fansDetail = json['fans_detail'];
     userSailing = json['user_sailing'] != null

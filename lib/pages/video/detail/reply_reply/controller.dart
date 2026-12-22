@@ -41,7 +41,8 @@ class VideoReplyReplyController extends GetxController {
       type: replyType.index,
     );
     if (res['status']) {
-      final List<ReplyItemModel> replies = res['data'].replies;
+      final List<ReplyItemModel> replies =
+          List<ReplyItemModel>.from(res['data'].replies ?? []);
       if (replies.isNotEmpty) {
         noMore.value = '加载中...';
         if (replies.length == res['data'].page.count) {
@@ -56,7 +57,9 @@ class VideoReplyReplyController extends GetxController {
         replyList.value = replies;
       } else {
         // 每次回复之后，翻页请求有且只有相同的一条回复数据
-        if (replies.length == 1 && replies.last.rpid == replyList.last.rpid) {
+        if (replies.length == 1 &&
+            replyList.isNotEmpty &&
+            replies.last.rpid == replyList.last.rpid) {
           return;
         }
         replyList.addAll(replies);

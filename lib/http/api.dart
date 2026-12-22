@@ -102,9 +102,14 @@ class Api {
   // 相互关系查询 // 失效
   // static const String relationSearch = '/x/space/wbi/acc/relation';
 
-  // 评论列表
-  // https://api.bilibili.com/x/v2/reply/main?csrf=6e22efc1a47225ea25f901f922b5cfdd&mode=3&oid=254175381&pagination_str=%7B%22offset%22:%22%22%7D&plat=1&seek_rpid=0&type=11
+  // 评论列表（旧版分页接口）
+  // API19 移植：旧接口 sort=0（最新评论）已失效，会返回 code=0 但 replies=null、page 全 0；
+  // 仅在视频（type=1）使用新版 /x/v2/reply/main，其它类型回退旧接口时排序需映射为 1/2
   static const String replyList = '/x/v2/reply';
+
+  // 评论列表（新版游标分页接口，mode=2 最新 / mode=3 热门，仅支持 type=1 视频）
+  // https://api.bilibili.com/x/v2/reply/main?mode=3&oid=117815499621915&pagination_str=%7B%22offset%22:%22%22%7D&plat=1&type=1
+  static const String replyMain = '/x/v2/reply/main';
 
   // 楼中楼
   static const String replyReplyList = '/x/v2/reply/reply';

@@ -82,20 +82,27 @@ class ReplyItemModel {
     parentStr = json['parent_str'];
     like = json['like'];
     action = json['action'];
-    member = ReplyMember.fromJson(json['member']);
-    content = ReplyContent.fromJson(json['content']);
+    // API19 移植：member / content / up_action 等字段做空值兜底，避免单个脏数据导致整个评论区崩
+    member = json['member'] is Map
+        ? ReplyMember.fromJson(json['member'])
+        : ReplyMember(mid: '0', uname: '', avatar: '');
+    content = json['content'] is Map
+        ? ReplyContent.fromJson(json['content'])
+        : ReplyContent(message: '', isText: true, atNameToMid: {}, members: [], emote: {}, jumpUrl: {}, pictures: [], vote: {}, richText: {}, topicsMeta: {});
     replies = json['replies'] != null
         ? json['replies']
             .map((item) => ReplyItemModel.fromJson(item, upperMid))
             .toList()
         : [];
     assist = json['assist'];
-    upAction = UpAction.fromJson(json['up_action']);
-    invisible = json['invisible'];
-    replyControl = json['reply_control'] == null
-        ? null
-        : ReplyControl.fromJson(json['reply_control']);
-    isUp = upperMid.toString() == json['member']['mid'];
+    upAction = json['up_action'] is Map
+        ? UpAction.fromJson(json['up_action'])
+        : UpAction(like: false, reply: false);
+    invisible = json['invisible'] ?? false;
+    replyControl = json['reply_control'] is Map
+        ? ReplyControl.fromJson(json['reply_control'])
+        : ReplyControl(upReply: false, isUpTop: false, upLike: false, isShow: false, entryText: '', titleText: '', time: '', location: '');
+    isUp = upperMid != null && upperMid.toString() == member?.mid;
     isTop = isTopStatus;
     cardLabel = json['card_label'] != null
         ? json['card_label'].map((e) => e['text_content']).toList()
@@ -140,13 +147,12 @@ class ReplyControl {
     upReply = json['up_reply'] ?? false;
     isUpTop = json['is_up_top'] ?? false;
     upLike = json['up_like'] ?? false;
+    // API19 移植：sub_reply_entry_text 可能不含数字，原代码 regex.firstMatch(...)! 会强解包 null 崩溃
     if (json['sub_reply_entry_text'] != null) {
       final RegExp regex = RegExp(r"\d+");
-      final RegExpMatch match = regex.firstMatch(
-          json['sub_reply_entry_text'] == null
-              ? ''
-              : json['sub_reply_entry_text']!)!;
-      isShow = int.parse(match.group(0)!) >= 3;
+      final RegExpMatch? match =
+          regex.firstMatch(json['sub_reply_entry_text'] ?? '');
+      isShow = match != null && int.parse(match.group(0)!) >= 3;
     } else {
       isShow = false;
     }
@@ -154,6 +160,11 @@ class ReplyControl {
     entryText = json['sub_reply_entry_text'];
     titleText = json['sub_reply_title_text'];
     time = json['time_desc'];
-    location = json['location'] != null ? json['location'].split('：')[1] : '';
+    // API19 移植：location 字段可能不含全角冒号或分多段，原 split('：')[1] 越界崩溃
+    location = '';
+    if (json['location'] != null) {
+      final List parts = json['location'].split('：');
+      location = parts.length > 1 ? parts[1] : parts[0];
+    }
   }
 }

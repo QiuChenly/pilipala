@@ -9,7 +9,13 @@ class ReplyUpper {
   int? mid;
   ReplyItemModel? top;
 
-  ReplyUpper.fromJson(Map<String, dynamic> json) {
+  // API19 移植：数据异常时 json 可能为 null，转成空对象避免后续 res['data'].upper.top 空指针
+  ReplyUpper.fromJson(Map<String, dynamic>? json) {
+    if (json == null) {
+      mid = null;
+      top = null;
+      return;
+    }
     mid = json['mid'];
     top = json['top'] != null
         ? ReplyItemModel.fromJson(json['top'], json['mid'])

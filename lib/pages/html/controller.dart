@@ -57,8 +57,9 @@ class HtmlRenderController extends GetxController {
       sort: _sortType.index,
     );
     if (res['status']) {
-      List<ReplyItemModel> replies = res['data'].replies;
-      acount.value = res['data'].page.acount;
+      List<ReplyItemModel> replies =
+          List<ReplyItemModel>.from(res['data'].replies ?? []);
+      acount.value = res['data'].page.acount ?? 0;
       if (replies.isNotEmpty) {
         currentPage++;
         noMore.value = '加载中...';
@@ -70,12 +71,13 @@ class HtmlRenderController extends GetxController {
       }
       if (reqType == 'init') {
         // 添加置顶回复
-        if (res['data'].upper.top != null) {
+        final ReplyItemModel? upperTop = res['data'].upper?.top;
+        if (upperTop != null) {
           bool flag = res['data']
               .topReplies
-              .any((reply) => reply.rpid == res['data'].upper.top.rpid);
+              .any((reply) => reply.rpid == upperTop.rpid);
           if (!flag) {
-            replies.insert(0, res['data'].upper.top);
+            replies.insert(0, upperTop);
           }
         }
         replies.insertAll(0, res['data'].topReplies);

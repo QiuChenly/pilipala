@@ -23,6 +23,10 @@ class VideoReplyController extends GetxController {
   RxList<ReplyItemModel> replyList = <ReplyItemModel>[].obs;
   // 当前页
   int currentPage = 0;
+  // API19 移植：新版 /x/v2/reply/main 游标分页的下一页 offset（null 为第一页）
+  String? nextOffset;
+  // API19 移植：新版接口 is_end 标记，为 true 时不再加载更多
+  bool isEnd = false;
   bool isLoadingMore = false;
   RxString noMore = ''.obs;
   int ps = 20;
@@ -46,6 +50,10 @@ class VideoReplyController extends GetxController {
       setting.put(SettingBoxKey.replySortType, 0);
       deaultReplySortIndex = 0;
     }
+    if (deaultReplySortIndex < 0 ||
+        deaultReplySortIndex >= ReplySortType.values.length) {
+      deaultReplySortIndex = 0;
+    }
     _sortType = ReplySortType.values[deaultReplySortIndex];
     sortTypeTitle.value = _sortType.titles;
     sortTypeLabel.value = _sortType.labels;
@@ -58,6 +66,9 @@ class VideoReplyController extends GetxController {
     isLoadingMore = true;
     if (type == 'init') {
       currentPage = 0;
+      // API19 移植：重新初始化时重置新版游标分页状态
+      nextOffset = null;
+      isEnd = false;
       noMore.value = '';
     }
     if (noMore.value == '没有更多了') {
@@ -70,9 +81,14 @@ class VideoReplyController extends GetxController {
       ps: ps,
       type: ReplyType.video.index,
       sort: _sortType.index,
+      offset: nextOffset,
     );
     if (res['status']) {
-      final List<ReplyItemModel> replies = res['data'].replies;
+      final List<ReplyItemModel> replies =
+          List<ReplyItemModel>.from(res['data'].replies ?? []);
+      // API19 移植：记录新版接口游标与是否结束，旧接口时 isEnd 保持 false 走原分页逻辑
+      nextOffset = res['data'].nextOffset;
+      isEnd = res['data'].isEnd == true;
       if (replies.isNotEmpty) {
         noMore.value = '加载中...';
 
@@ -85,27 +101,38 @@ class VideoReplyController extends GetxController {
         if (replyList.length == res['data'].page.acount) {
           noMore.value = '没有更多了';
         }
+        // API19 移植：新版接口 is_end 为 true 或没有下一页 offset 时标记没有更多
+        if (isEnd || nextOffset == null || nextOffset!.isEmpty) {
+          noMore.value = '没有更多了';
+        }
       } else {
         // 未登录状态replies可能返回null
         noMore.value = currentPage == 0 ? '还没有评论' : '没有更多了';
       }
       if (type == 'init') {
         // 添加置顶回复
-        if (res['data'].upper.top != null) {
+        final ReplyItemModel? upperTop = res['data'].upper?.top;
+        if (upperTop != null) {
           final bool flag = res['data'].topReplies.any((ReplyItemModel reply) =>
-              reply.rpid == res['data'].upper.top.rpid) as bool;
+              reply.rpid == upperTop.rpid) as bool;
           if (!flag) {
-            replies.insert(0, res['data'].upper.top);
+            replies.insert(0, upperTop);
           }
         }
         replies.insertAll(0, res['data'].topReplies);
-        count.value = res['data'].page.count;
+        count.value = res['data'].page.count ?? 0;
         replyList.value = replies;
       } else {
-        replyList.addAll(replies);
+        // API19 移植：旧接口分页可能重复返回置顶评论，按 rpid 去重避免列表出现重复项
+        final Set<int> exists = replyList
+            .where((item) => item.rpid != null)
+            .map((item) => item.rpid!)
+            .toSet();
+        replyList.addAll(replies.where(
+            (item) => item.rpid == null || !exists.contains(item.rpid)));
       }
     }
-    replyReqCode.value = res['code'];
+    replyReqCode.value = res['code'] ?? 200;
     isLoadingMore = false;
     return res;
   }
@@ -131,6 +158,9 @@ class VideoReplyController extends GetxController {
       sortTypeTitle.value = _sortType.titles;
       sortTypeLabel.value = _sortType.labels;
       currentPage = 0;
+      // API19 移植：切换排序时重置新版游标分页状态，从第一页重新拉取
+      nextOffset = null;
+      isEnd = false;
       noMore.value = '';
       replyList.clear();
       queryReplyList(type: 'init');

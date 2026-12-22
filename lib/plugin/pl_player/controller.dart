@@ -315,7 +315,8 @@ class PlPlayerController {
   }
 
   // API19 移植：判断当前 Android 版本是否 <= 4.4（API19），
-  // 该版本 OpenSL ES 不接受 mpv opensles 驱动的浮点 PCM 格式，需要改用 audiotrack 驱动
+  // 该版本 OpenSL ES 只接受 16 位整型 PCM（不接受浮点 PCM_EX），
+  // 且 mpv 的 audiotrack 驱动依赖 API21 的 JNI 方法，需要调整音频输出配置
   Future<bool> _isApi19OrLower() async {
     if (!Platform.isAndroid) {
       return false;
@@ -445,11 +446,15 @@ class PlPlayerController {
       String aoValue = aoOutputList
           .where((e) => e['value'] == defaultAoOutput)
           .first['title'];
-      // API19 移植：Android 4.4（API19）的 libOpenSLES 不接受 mpv opensles 驱动的
-      // 浮点 PCM 格式（logcat: pAudioSrc: formatType=4 / SL_RESULT_PARAMETER_INVALID），
-      // 导致 ao 创建失败无声；API19 上强制使用 audiotrack 驱动（JNI AudioTrack，4.4 可用）
+      // API19 移植：Android 4.4（API19）的 libwilhelm（OpenSL ES）只支持 16 位整型
+      // PCM，不接受 mpv opensles 驱动默认的浮点 PCM_EX（logcat: pAudioSrc: formatType=4 /
+      // SL_RESULT_PARAMETER_INVALID）；而 mpv 的 audiotrack 驱动初始化会强制查找 API21
+      // 才有的 AudioTrack.write(float[]) / AudioFormat.ENCODING_PCM_FLOAT，在 API19 报
+      // NoSuchMethodError。因此 API19 上强制 ao=opensles，并把输出采样格式压成 s16，
+      // 让 opensles 走 SL_DATAFORMAT_PCM 整型分支。
       if (await _isApi19OrLower()) {
-        aoValue = 'audiotrack';
+        aoValue = 'opensles';
+        await pp.setProperty("audio-format", "s16");
       }
       await pp.setProperty("ao", aoValue);
     }

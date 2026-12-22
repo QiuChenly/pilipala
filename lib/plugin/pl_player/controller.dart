@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
@@ -313,6 +314,21 @@ class PlPlayerController {
     return _instance!;
   }
 
+  // API19 移植：判断当前 Android 版本是否 <= 4.4（API19），
+  // 该版本 OpenSL ES 不接受 mpv opensles 驱动的浮点 PCM 格式，需要改用 audiotrack 驱动
+  Future<bool> _isApi19OrLower() async {
+    if (!Platform.isAndroid) {
+      return false;
+    }
+    try {
+      final AndroidDeviceInfo androidInfo = await DeviceInfoPlugin().androidInfo;
+      return androidInfo.version.sdkInt <= 19;
+    } catch (e) {
+      // 设备信息读取失败时按非 API19 处理，不阻断播放
+      return false;
+    }
+  }
+
   // 初始化资源
   Future<void> setDataSource(
     DataSource dataSource, {
@@ -426,11 +442,16 @@ class PlPlayerController {
       await pp.setProperty("volume-max", "100");
       String defaultAoOutput =
           setting.get(SettingBoxKey.defaultAoOutput, defaultValue: '0');
-      await pp.setProperty(
-          "ao",
-          aoOutputList
-              .where((e) => e['value'] == defaultAoOutput)
-              .first['title']);
+      String aoValue = aoOutputList
+          .where((e) => e['value'] == defaultAoOutput)
+          .first['title'];
+      // API19 移植：Android 4.4（API19）的 libOpenSLES 不接受 mpv opensles 驱动的
+      // 浮点 PCM 格式（logcat: pAudioSrc: formatType=4 / SL_RESULT_PARAMETER_INVALID），
+      // 导致 ao 创建失败无声；API19 上强制使用 audiotrack 驱动（JNI AudioTrack，4.4 可用）
+      if (await _isApi19OrLower()) {
+        aoValue = 'audiotrack';
+      }
+      await pp.setProperty("ao", aoValue);
     }
 
     await player.setAudioTrack(

@@ -30,7 +30,7 @@ import 'package:status_bar_control/status_bar_control.dart';
 import '../../../plugin/pl_player/models/bottom_control_type.dart';
 import '../../../services/shutdown_timer_service.dart';
 import 'widgets/app_bar.dart';
-import 'widgets/header_control.dart';
+import 'widgets/fullscreen_layout.dart';
 
 class VideoDetailPage extends StatefulWidget {
   const VideoDetailPage({Key? key}) : super(key: key);
@@ -56,7 +56,10 @@ class _VideoDetailPageState extends State<VideoDetailPage>
 
   final Box<dynamic> localCache = GStrorage.localCache;
   final Box<dynamic> setting = GStrorage.setting;
-  late double statusBarHeight;
+  // API19 移植：状态栏高度兜底为 0，避免首次进入未写入 localCache 时延迟初始化被读取触发异常；
+  // 全屏布局不再依赖该值
+  double statusBarHeight = 0;
+  // 离线占位封面高度，选择全屏布局由 build 统一按约束计算
   final double videoHeight = Get.size.width * 9 / 16;
   late Future _futureBuilderFuture;
   // 自动退出全屏
@@ -92,7 +95,7 @@ class _VideoDetailPageState extends State<VideoDetailPage>
             bangumiIntroController.bangumiDetail.value, p0);
       });
     }
-    statusBarHeight = localCache.get('statusBarHeight');
+    statusBarHeight = localCache.get('statusBarHeight') ?? 0;
     autoExitFullcreen =
         setting.get(SettingBoxKey.enableAutoExit, defaultValue: false);
     autoPlayEnable =
@@ -190,8 +193,10 @@ class _VideoDetailPageState extends State<VideoDetailPage>
     autoEnterPip(status: PlayerStatus.playing);
   }
 
+  /// 监听播放器全屏状态：更新底部控件与稍后再看按钮，并触发页面重建以切换全屏布局。
   void fullScreenStatusListener() {
-    plPlayerController?.isFullScreen.listen((bool isFullScreen) {
+    // API19 移植：监听 vdCtr 持有的播放器控制器，未开启自动播放时也能收到全屏变化
+    vdCtr.plPlayerController.isFullScreen.listen((bool isFullScreen) {
       if (isFullScreen) {
         vdCtr.hiddenReplyReplyPanel();
         if (vdCtr.videoType == SearchType.video) {
@@ -215,6 +220,10 @@ class _VideoDetailPageState extends State<VideoDetailPage>
         }
       }
       vdCtr.toggeleWatchLaterVisible(!isFullScreen);
+      // 全屏状态影响 Scaffold/SliverAppBar 布局，需要重建整个页面
+      if (mounted) {
+        setState(() {});
+      }
     });
   }
 
@@ -490,26 +499,38 @@ class _VideoDetailPageState extends State<VideoDetailPage>
   @override
   Widget build(BuildContext context) {
     final sizeContext = MediaQuery.sizeOf(context);
-    final _context = MediaQuery.of(context);
-    late double defaultVideoHeight = sizeContext.width * 9 / 16;
-    late RxDouble videoHeight = defaultVideoHeight.obs;
+    final MediaQueryData currentMediaQuery = MediaQuery.of(context);
+    final double defaultVideoHeight =
+        VideoFullscreenLayout.defaultVideoHeight(sizeContext.width);
+    // API19 移植：全屏布局统一用窗口高度布局；优先使用页面持有的播放器控制器，
+    // 未自动播放时也能拿到 vdCtr 中控制器的全屏状态
+    final bool isFullScreenNow =
+        (plPlayerController ?? vdCtr.plPlayerController).isFullScreen.value;
+    final bool isFullscreenLayout = VideoFullscreenLayout.isFullscreenLayout(
+      orientation: currentMediaQuery.orientation,
+      isFullScreen: isFullScreenNow,
+    );
+    final double viewportHeight = sizeContext.height;
+    // API19 移植：全屏高度与布局约束保持一致，不再混用 Get.size.height
+    final double videoHeight =
+        isFullscreenLayout ? viewportHeight : defaultVideoHeight;
     final double pinnedHeaderHeight =
-        statusBarHeight + kToolbarHeight + videoHeight.value;
-    // ignore: no_leading_underscores_for_local_identifiers
-
-    // 竖屏
-    final bool isPortrait = _context.orientation == Orientation.portrait;
-    // 横屏
-    final bool isLandscape = _context.orientation == Orientation.landscape;
-    final Rx<bool> isFullScreen = plPlayerController?.isFullScreen ?? false.obs;
-    // 全屏时高度撑满
-    if (isLandscape || isFullScreen.value == true) {
-      videoHeight.value = Get.size.height;
-      enterFullScreen();
-    } else {
-      videoHeight.value = defaultVideoHeight;
-      exitFullScreen();
-    }
+        VideoFullscreenLayout.pinnedHeaderHeight(
+      orientation: currentMediaQuery.orientation,
+      isFullScreen: isFullScreenNow,
+      viewportHeight: viewportHeight,
+      statusBarHeight: statusBarHeight,
+      toolbarHeight: kToolbarHeight,
+      defaultHeight: defaultVideoHeight,
+    );
+    // API19 移植：全屏布局不再在页面外层套 SafeArea，也不使用被 API19 残留的
+    // padding.top（见 VideoFullscreenLayout 注释）。全屏时清除 MediaQuery 的顶部/底部
+    // padding 与 viewPadding：Scaffold 高度为 0 的占位 AppBar、SliverAppBar 的
+    // primary/topPadding、底部 inset 都不再产生固定空白；非全屏沿用系统上报的
+    // padding，页面布局与原来一致。
+    final MediaQueryData pageMediaQuery = isFullscreenLayout
+        ? VideoFullscreenLayout.fullscreenMediaQuery(currentMediaQuery)
+        : currentMediaQuery;
 
     Widget buildLoadingWidget() {
       return Center(child: Lottie.asset('assets/loading.json', width: 200));
@@ -531,18 +552,19 @@ class _VideoDetailPageState extends State<VideoDetailPage>
                   ? videoIntroController.showEposideHandler()
                   : bangumiIntroController.showEposideHandler(),
               fullScreenCb: (bool status) {
-                videoHeight.value =
-                    status ? Get.size.height : defaultVideoHeight;
+                // API19 移植：高度由 build 统一按全屏状态和布局约束计算，回调不再手工改高度
+                if (mounted) {
+                  setState(() {});
+                }
               },
             ));
     }
 
     Widget buildErrorWidget(dynamic error) {
-      return Obx(
-        () => SizedBox(
-          height: videoHeight.value,
-          width: Get.size.width,
-          child: Column(
+      return SizedBox(
+        height: videoHeight,
+        width: double.infinity,
+        child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -559,8 +581,7 @@ class _VideoDetailPageState extends State<VideoDetailPage>
               )
             ],
           ),
-        ),
-      );
+        );
     }
 
     /// 播放器面板
@@ -583,13 +604,10 @@ class _VideoDetailPageState extends State<VideoDetailPage>
       );
     }
 
-    Widget childWhenDisabled = SafeArea(
-      top: MediaQuery.of(context).orientation == Orientation.portrait &&
-          plPlayerController?.isFullScreen.value == true,
-      bottom: MediaQuery.of(context).orientation == Orientation.portrait &&
-          plPlayerController?.isFullScreen.value == true,
-      left: false,
-      right: false,
+    // API19 移植：在全屏状态下接入 MediaQuery 清理，避免全屏残留状态栏 padding
+    // 影响 Scaffold/SliverAppBar/FlexibleSpaceBar；非全屏沿用系统原始 padding。
+    Widget childWhenDisabled = MediaQuery(
+      data: pageMediaQuery,
       child: Stack(
         children: [
           Scaffold(
@@ -601,6 +619,7 @@ class _VideoDetailPageState extends State<VideoDetailPage>
                 stream: appbarStream.stream.distinct(),
                 initialData: 0,
                 builder: ((context, snapshot) {
+                  // 高度为 0 的占位 AppBar 只用于设置状态栏图标样式
                   return AppBar(
                     backgroundColor: Colors.black,
                     elevation: 0,
@@ -623,21 +642,20 @@ class _VideoDetailPageState extends State<VideoDetailPage>
                     () {
                       final Orientation orientation =
                           MediaQuery.of(context).orientation;
-                      final bool isFullScreen =
-                          plPlayerController?.isFullScreen.value == true;
+                      final bool isFull = (plPlayerController ??
+                                  vdCtr.plPlayerController)
+                              .isFullScreen
+                              .value ==
+                          true;
+                      // API19 移植：展开高度由公共计算统一给出；全屏时等于窗口高度，
+                      // 不再减去 API19 残留的 MediaQuery.padding.top
                       final double expandedHeight =
-                          orientation == Orientation.landscape || isFullScreen
-                              ? (MediaQuery.sizeOf(context).height -
-                                  (orientation == Orientation.landscape
-                                      ? 0
-                                      : MediaQuery.of(context).padding.top))
-                              : videoHeight.value;
-                      if (orientation == Orientation.landscape ||
-                          isFullScreen) {
-                        enterFullScreen();
-                      } else {
-                        exitFullScreen();
-                      }
+                          VideoFullscreenLayout.expandedHeight(
+                        orientation: orientation,
+                        isFullScreen: isFull,
+                        viewportHeight: MediaQuery.sizeOf(context).height,
+                        defaultHeight: defaultVideoHeight,
+                      );
                       return SliverAppBar(
                         automaticallyImplyLeading: false,
                         pinned: true,
@@ -648,13 +666,16 @@ class _VideoDetailPageState extends State<VideoDetailPage>
                         backgroundColor: Colors.black,
                         flexibleSpace: FlexibleSpaceBar(
                           background: PopScope(
-                            canPop:
-                                plPlayerController?.isFullScreen.value != true,
+                            canPop: (plPlayerController ??
+                                        vdCtr.plPlayerController)
+                                    .isFullScreen
+                                    .value !=
+                                true,
                             onPopInvoked: (bool didPop) {
-                              if (plPlayerController?.isFullScreen.value ==
-                                  true) {
-                                plPlayerController!
-                                    .triggerFullScreen(status: false);
+                              final PlPlayerController playerController =
+                                  plPlayerController ?? vdCtr.plPlayerController;
+                              if (playerController.isFullScreen.value == true) {
+                                playerController.triggerFullScreen(status: false);
                               }
                               if (MediaQuery.of(context).orientation ==
                                   Orientation.landscape) {
@@ -700,15 +721,32 @@ class _VideoDetailPageState extends State<VideoDetailPage>
                 ];
               },
 
-              /// 不收回
+              // API19 移植：是否全屏布局由公共工具判断，避免只用 plPlayerController
+              // （未自动播放时为 null）或混用 Get.size.height
               pinnedHeaderSliverHeightBuilder: () {
-                return MediaQuery.of(context).orientation ==
-                            Orientation.landscape ||
-                        plPlayerController?.isFullScreen.value == true
-                    ? MediaQuery.sizeOf(context).height
-                    : playerStatus.value != PlayerStatus.playing
-                        ? kToolbarHeight
-                        : pinnedHeaderHeight;
+                final Orientation orientation =
+                    MediaQuery.of(context).orientation;
+                final bool isFull = (plPlayerController ??
+                        vdCtr.plPlayerController)
+                    .isFullScreen
+                    .value ==
+                    true;
+                if (VideoFullscreenLayout.isFullscreenLayout(
+                  orientation: orientation,
+                  isFullScreen: isFull,
+                )) {
+                  return VideoFullscreenLayout.pinnedHeaderHeight(
+                    orientation: orientation,
+                    isFullScreen: isFull,
+                    viewportHeight: MediaQuery.sizeOf(context).height,
+                    statusBarHeight: statusBarHeight,
+                    toolbarHeight: kToolbarHeight,
+                    defaultHeight: defaultVideoHeight,
+                  );
+                }
+                return playerStatus.value != PlayerStatus.playing
+                    ? kToolbarHeight
+                    : pinnedHeaderHeight;
               },
               onlyOneScrollInBody: true,
               body: Column(

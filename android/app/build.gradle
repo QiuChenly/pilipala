@@ -117,18 +117,22 @@ android.applicationVariants.all { variant ->
 // 命名空间，先 System.loadLibrary("api19shim") 也帮不了 libmpv.so。所以必须在打包前给
 // 这三个库的构建副本补上 NEEDED（patchelf 只改本应用 build/ 下的中间产物，不碰
 // ~/.pub-cache 原件），脚本见 tools/patch_native_libs_api19.sh。
-// 挂到 :app:mergeDebugNativeLibs（mergeDebugNativeLibs 会在 mergeDebugJniLibFolders 之后
-// 把 media_kit 的 jni 与 jniLibs 合并到 merged_native_libs），之后 AGP 再做 strip 与打包。
+// 挂到 :app:mergeDebugNativeLibs / :app:mergeReleaseNativeLibs（merge*NativeLibs 会在
+// merge*JniLibFolders 之后把 media_kit 的 jni 与 jniLibs 合并到 merged_native_libs），
+// 之后 AGP 再做 strip 与打包。API19 移植：release 包同样必须补 NEEDED，
+// 否则 release 版的 libmpv.so 在 4.4 上 dlopen 报 cannot locate symbol，视频页灰屏。
 def api19PatchScript = rootProject.file('tools/patch_native_libs_api19.sh')
-tasks.matching { it.name == 'mergeDebugNativeLibs' }.configureEach {
-    doLast {
-        def mergedLibDir = file("${project.buildDir}/intermediates/merged_native_libs/debug/out/lib/armeabi-v7a")
-        if (!mergedLibDir.exists()) {
-            logger.warn("API19: merged native lib dir not found: ${mergedLibDir}")
-            return
-        }
-        exec {
-            commandLine 'sh', api19PatchScript.absolutePath, mergedLibDir.absolutePath
+['debug', 'release'].each { variantName ->
+    tasks.matching { it.name == "merge${variantName.capitalize()}NativeLibs" }.configureEach {
+        doLast {
+            def mergedLibDir = file("${project.buildDir}/intermediates/merged_native_libs/${variantName}/out/lib/armeabi-v7a")
+            if (!mergedLibDir.exists()) {
+                logger.warn("API19: merged native lib dir not found: ${mergedLibDir}")
+                return
+            }
+            exec {
+                commandLine 'sh', api19PatchScript.absolutePath, mergedLibDir.absolutePath
+            }
         }
     }
 }
